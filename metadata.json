@@ -1,0 +1,6 @@
+{
+  "name": "OmniFrame AI",
+  "description": "Autonomous multi-model text-to-video director and split-screen production studio routing scenes across Wan 2.2, LTX-2.5, and MiniMax-H3.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

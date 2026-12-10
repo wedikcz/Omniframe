@@ -1,0 +1,21 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "NEXUS X OS OmniFrame API", "version": "1.0.0" },
+  "paths": {
+    "/v1/system/engine": {
+      "post": {
+        "summary": "Set active compute engine configuration",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["mode"], "properties": { "mode": { "type": "string", "enum": ["zerogpu", "oci", "webgpu"] }, "hfSpaceUrl": { "type": "string", "format": "uri" }, "hfToken": { "type": "string", "writeOnly": true }, "ociWorkerUrl": { "type": "string", "format": "uri" } } } } } },
+        "responses": { "200": { "description": "Engine configuration updated" }, "400": { "description": "Invalid configuration" } }
+      }
+    },
+    "/v1/system/engine/health": { "get": { "summary": "Check configured engine health", "responses": { "200": { "description": "Health and circuit-breaker status" } } } },
+    "/v1/factory/generations": {
+      "post": {
+        "summary": "Generate video using ZeroGPU, OCI, or MoviePy fallback",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["prompt"], "properties": { "prompt": { "type": "string", "minLength": 1, "maxLength": 4000 }, "durationSec": { "type": "number", "minimum": 1, "maximum": 15, "default": 5 }, "width": { "type": "integer", "minimum": 320, "maximum": 1280 }, "height": { "type": "integer", "minimum": 240, "maximum": 720 }, "fps": { "type": "integer", "minimum": 12, "maximum": 30 }, "agent": { "type": "string", "enum": ["video", "visual"] }, "negativePrompt": { "type": "string" }, "seed": { "type": "integer" }, "mode": { "type": "string", "enum": ["zerogpu", "oci", "webgpu"] } } } } } },
+        "responses": { "200": { "description": "Generation complete" }, "400": { "description": "Invalid request" }, "503": { "description": "Generation failed" } }
+      }
+    }
+  }
+}

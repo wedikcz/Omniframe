@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+LOG_FILE=/var/log/nexus-tunnel.url
+TOKEN="${CLOUDFLARE_TUNNEL_TOKEN:-}"
+if [[ -n "$TOKEN" ]]; then
+  echo "Cloudflare named tunnel token configured; inspect tunnel in Cloudflare Zero Trust dashboard." | tee "$LOG_FILE"
+  exec /usr/bin/cloudflared tunnel --no-autoupdate run --token "$TOKEN"
+fi
+# Quick tunnels have no stable identity and Cloudflare may rotate their hostname after reconnect.
+/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 --loglevel info 2>&1 | while IFS= read -r line; do
+  echo "$line"
+  if [[ "$line" =~ https://[a-zA-Z0-9-]+\.trycloudflare\.com ]]; then
+    printf '%s %s\n' "$(date --iso-8601=seconds)" "${BASH_REMATCH[0]}" | tee "$LOG_FILE"
+  fi
+done

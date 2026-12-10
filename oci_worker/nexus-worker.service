@@ -1,0 +1,26 @@
+[Unit]
+Description=NEXUS OmniEngine FastAPI Worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nexus
+Group=nexus
+WorkingDirectory=/opt/nexus-worker
+EnvironmentFile=-/etc/nexus/worker.env
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=2
+ExecStart=/opt/nexus-worker/.venv/bin/uvicorn worker_server:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/nexus-worker /var/log
+
+[Install]
+WantedBy=multi-user.target

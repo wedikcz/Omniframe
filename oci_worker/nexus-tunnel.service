@@ -1,0 +1,19 @@
+[Unit]
+Description=NEXUS Cloudflare Tunnel for OmniEngine Worker
+After=network-online.target nexus-worker.service
+Wants=network-online.target
+Requires=nexus-worker.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=-/etc/nexus/worker.env
+Environment=NO_AUTOUPDATE=true
+ExecStart=/usr/local/sbin/nexus-cloudflared-run
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

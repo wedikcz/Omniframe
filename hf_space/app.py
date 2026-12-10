@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import gc
-import json
 import os
 import re
 import tempfile
@@ -25,7 +24,7 @@ _ACTIVE_MODEL: str | None = None
 
 
 class OmniExpertRouter(nn.Module):
-    """Small prompt-feature router. Compatible expert weights can override its defaults."""
+    """Small prompt-feature router; a shape-compatible custom checkpoint can override defaults."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -33,7 +32,6 @@ class OmniExpertRouter(nn.Module):
         with torch.no_grad():
             self.projection.weight.zero_()
             self.projection.bias.zero_()
-            # Columns are LTX, Wan, and balanced/general respectively.
             self.projection.weight[0, 0] = 1.2
             self.projection.weight[0, 1] = 0.7
             self.projection.weight[0, 2] = 0.4
@@ -55,12 +53,14 @@ class OmniExpertRouter(nn.Module):
         motion = sum(text.count(term) for term in motion_terms)
         duration_score = min(max(duration / MAX_DURATION_SECONDS, 0.0), 1.0)
         unique_ratio = len(set(words)) / max(len(words), 1)
-        return torch.tensor([fast / 3, motion / 4, 1 - duration_score, complex_score / 4, duration_score, min(len(words) / 80, 1), unique_ratio, 1.0], dtype=torch.float32)
+        return torch.tensor([
+            fast / 3, motion / 4, 1 - duration_score, complex_score / 4,
+            duration_score, min(len(words) / 80, 1), unique_ratio, 1.0,
+        ], dtype=torch.float32)
 
     def route(self, prompt: str, duration: float) -> tuple[str, list[float]]:
         logits = self.projection(self.features(prompt, duration).to(self.projection.weight.device))
         probabilities = torch.softmax(logits, dim=-1).detach().float().cpu().tolist()
-        # Explicit semantic rules make routing explainable and make default weights useful.
         text = prompt.lower()
         complexity = any(term in text for term in ("physics", "fluid", "water", "cloth", "smoke", "explosion", "cinematic", "photoreal", "fire"))
         high_fps = any(term in text for term in ("high-fps", "high fps", "fast", "quick", "short", "loop"))
@@ -72,7 +72,7 @@ class OmniExpertRouter(nn.Module):
 
 
 class LatentAdapter(nn.Module):
-    """Numerically stable broadcast affine adapter for 5-D diffusion latents."""
+    """Numerically stable affine adapter for 5-D diffusion latents."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -90,7 +90,6 @@ latent_adapter = LatentAdapter()
 
 
 def _load_custom_weights() -> dict[str, Any]:
-    """Load only known, shape-compatible tensors; unknown model tensors are safely ignored."""
     if not WEIGHTS_PATH.is_file():
         return {"loaded": False, "path": str(WEIGHTS_PATH), "matched_tensors": 0}
     try:
@@ -99,12 +98,16 @@ def _load_custom_weights() -> dict[str, Any]:
     except Exception as exc:
         return {"loaded": False, "path": str(WEIGHTS_PATH), "matched_tensors": 0, "warning": f"Checkpoint could not be read: {exc}"}
 
-    targets = {**{f"router.{key}": value for key, value in router.state_dict().items()}, **{f"latent_adapter.{key}": value for key, value in latent_adapter.state_dict().items()}}
+    targets = {
+        **{f"router.{key}": value for key, value in router.state_dict().items()},
+        **{f"latent_adapter.{key}": value for key, value in latent_adapter.state_dict().items()},
+    }
     accepted: dict[str, torch.Tensor] = {}
     for key, value in checkpoint.items():
         normalized = key.removeprefix("module.").removeprefix("omni.")
-        if normalized in targets and value.shape == targets[normalized].shape and torch.isfinite(value).all():
+        if normalized in targets and value.shape == targets[normalized].shape and bool(torch.isfinite(value).all()):
             accepted[normalized] = value
+
     router_state = {key.removeprefix("router."): value for key, value in accepted.items() if key.startswith("router.")}
     adapter_state = {key.removeprefix("latent_adapter."): value for key, value in accepted.items() if key.startswith("latent_adapter.")}
     router.load_state_dict(router_state, strict=False)
@@ -117,7 +120,7 @@ WEIGHT_STATUS = _load_custom_weights()
 
 def _gpu_status() -> dict[str, Any]:
     if not torch.cuda.is_available():
-        return {"available": False, "name": None, "total_vram_bytes": 0, "free_vram_bytes": 0, "used_vram_bytes": 0, "error": "CUDA device is not available in this Space runtime."}
+        return {"available": False, "name": None, "total_vram_bytes": 0, "free_vram_bytes": 0, "used_vram_bytes": 0}
     try:
         free, total = torch.cuda.mem_get_info()
         return {
@@ -136,7 +139,6 @@ def _gpu_status() -> dict[str, Any]:
 def _plan(prompt: str, duration: float, vram: dict[str, Any]) -> dict[str, Any]:
     expert, scores = router.route(prompt, duration)
     free_gib = int(vram.get("free_vram_bytes", 0)) / (1024 ** 3)
-    # Conservative budgets: ZeroGPU allocations can have overhead and are time-bounded.
     if free_gib >= 18:
         width, height, steps = 768, 512, 16
     elif free_gib >= 12:
@@ -148,12 +150,11 @@ def _plan(prompt: str, duration: float, vram: dict[str, Any]) -> dict[str, Any]:
     duration = max(1.0, min(float(duration), MAX_DURATION_SECONDS))
     fps = 24 if expert == "ltx" else 16
     frames = max(9, min(MAX_FRAMES, int(duration * fps)))
-    # Both video pipelines work most reliably with a 4n+1 frame count.
     frames = max(9, ((frames - 1) // 4) * 4 + 1)
     return {"expert": expert, "router_scores": scores, "width": width, "height": height, "steps": steps, "fps": fps, "frames": frames, "duration_seconds": duration, "free_vram_gib": round(free_gib, 2)}
 
 
-def _load_pipeline(expert: str, plan: dict[str, Any]):
+def _load_pipeline(expert: str):
     global _ACTIVE_PIPELINE, _ACTIVE_MODEL
     model_id = LTX_MODEL if expert == "ltx" else WAN_MODEL
     if _ACTIVE_PIPELINE is not None and _ACTIVE_MODEL == model_id:
@@ -165,10 +166,10 @@ def _load_pipeline(expert: str, plan: dict[str, Any]):
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    from diffusers import LTXPipeline, WanPipeline
-    pipeline_class = LTXPipeline if expert == "ltx" else WanPipeline
+
+    from diffusers import DiffusionPipeline
     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-    pipeline = pipeline_class.from_pretrained(model_id, torch_dtype=dtype, use_safetensors=True)
+    pipeline = DiffusionPipeline.from_pretrained(model_id, torch_dtype=dtype, use_safetensors=True)
     pipeline.to("cuda")
     if hasattr(pipeline, "enable_attention_slicing"):
         pipeline.enable_attention_slicing("auto")
@@ -183,7 +184,7 @@ def _save_video(output: Any, fps: int) -> str:
     if frames is None:
         frames = getattr(output, "videos", None)
     if frames is None:
-        raise RuntimeError("Diffusers pipeline returned no video frames.")
+        raise RuntimeError("Diffusion pipeline returned no video frames.")
     if isinstance(frames, torch.Tensor):
         tensor = frames.detach().float().cpu()
         if tensor.ndim == 5:
@@ -193,6 +194,7 @@ def _save_video(output: Any, fps: int) -> str:
         frames = [frame.numpy() for frame in tensor]
     elif isinstance(frames, list) and frames and isinstance(frames[0], list):
         frames = frames[0]
+
     from diffusers.utils import export_to_video
     output_path = str(Path(tempfile.gettempdir()) / f"nexus-{os.getpid()}-{next(tempfile._get_candidate_names())}.mp4")
     export_to_video(frames, output_path, fps=fps)
@@ -203,17 +205,17 @@ def _save_video(output: Any, fps: int) -> str:
 
 @spaces.GPU(duration=90)
 def predict_video(prompt: str, duration_seconds: float, negative_prompt: str, seed: int) -> tuple[str, dict[str, Any]]:
-    """Route prompt to a compact video model and render within the ZeroGPU call budget."""
     if not prompt or not prompt.strip():
         raise gr.Error("Enter a descriptive video prompt.")
     if not torch.cuda.is_available():
-        raise gr.Error("A ZeroGPU CUDA allocation was not granted. Please retry when the Space GPU is available.")
+        raise gr.Error("A ZeroGPU CUDA allocation was not granted. Retry when GPU capacity is available.")
+
     duration_seconds = max(1.0, min(float(duration_seconds), MAX_DURATION_SECONDS))
     with PIPELINE_LOCK:
         vram = _gpu_status()
         plan = _plan(prompt.strip(), duration_seconds, vram)
         try:
-            pipeline = _load_pipeline(plan["expert"], plan)
+            pipeline = _load_pipeline(plan["expert"])
             generator = torch.Generator(device="cuda").manual_seed(int(seed) if int(seed) >= 0 else torch.seed())
 
             def adapt_latents(_pipeline, _step: int, _timestep, callback_kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -232,13 +234,14 @@ def predict_video(prompt: str, duration_seconds: float, negative_prompt: str, se
             }
             if negative_prompt.strip():
                 call["negative_prompt"] = negative_prompt.strip()
-            # Diffusers pipeline versions with callback support can apply loaded latent adapter weights.
+
             try:
                 output = pipeline(**call, callback_on_step_end=adapt_latents, callback_on_step_end_tensor_inputs=["latents"])
             except TypeError as exc:
                 if "callback_on_step_end" not in str(exc):
                     raise
                 output = pipeline(**call)
+
             video_path = _save_video(output, plan["fps"])
             metadata = {
                 "status": "ok",
@@ -263,7 +266,6 @@ def predict_video(prompt: str, duration_seconds: float, negative_prompt: str, se
 
 
 def health() -> dict[str, Any]:
-    """JSON health endpoint for NEXUS engine checks; does not allocate GPU."""
     return {
         "status": "ok" if torch.cuda.is_available() else "degraded",
         "service": "nexus-zerogpu-space",
@@ -275,7 +277,7 @@ def health() -> dict[str, Any]:
 
 
 with gr.Blocks(title="NEXUS X OS · ZeroGPU Video Engine") as demo:
-    gr.Markdown("# NEXUS X OS · OmniFrame ZeroGPU\nSelf-reflective LTX/Wan prompt routing with a quota-aware VRAM plan.")
+    gr.Markdown("# NEXUS X OS · OmniFrame ZeroGPU\nSelf-reflective LTX/Wan routing with a VRAM-aware 90-second quota plan.")
     with gr.Row():
         with gr.Column(scale=3):
             prompt = gr.Textbox(label="Video prompt", placeholder="A fast cinematic drone shot over a neon city", lines=4, max_lines=8)

@@ -1,0 +1,11 @@
+gradio==5.9.1
+spaces>=0.30.4
+ diffusers>=0.32.2
+transformers>=4.46.3
+accelerate>=1.1.1
+safetensors>=0.4.5
+huggingface_hub>=0.26.2
+imageio[ffmpeg]>=2.36.0
+imageio-ffmpeg>=0.5.1
+numpy>=1.26.4
+Pillow>=10.4.0

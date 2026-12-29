@@ -1,0 +1,42 @@
+{
+  "1": {
+    "class_type": "F5TTSSynthesize",
+    "inputs": {
+      "text": "The coast clears just before midnight when the fog finally lifts.",
+      "reference_audio": "voice_ref.wav",
+      "speed": 1.0,
+      "emotion": "warm",
+      "cfg_strength": 2.0
+    },
+    "_meta": { "title": "F5-TTS Voice Clone" }
+  },
+  "2": {
+    "class_type": "LoadVideo",
+    "inputs": {
+      "video": "portrait_source.mp4",
+      "force_rate": 25
+    },
+    "_meta": { "title": "Load Portrait Video" }
+  },
+  "3": {
+    "class_type": "LatentSyncNode",
+    "inputs": {
+      "bbox_shift": 0,
+      "steps": 20,
+      "video": ["2", 0],
+      "audio": ["1", 0]
+    },
+    "_meta": { "title": "LatentSync Alignment" }
+  },
+  "4": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 25,
+      "format": "video/h264-mp4",
+      "filename_prefix": "omniframe_lipsync",
+      "images": ["3", 0],
+      "audio": ["1", 0]
+    },
+    "_meta": { "title": "Mux Lip-Sync MP4" }
+  }
+}

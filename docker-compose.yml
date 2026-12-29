@@ -1,0 +1,97 @@
+services:
+  studio:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - APP_URL=${APP_URL:-http://127.0.0.1:3000}
+      - OMNIENGINE_WEBHOOK_SECRET=${OMNIENGINE_WEBHOOK_SECRET:-change-me-in-production}
+      - COMFYUI_URL=${COMFYUI_URL:-http://comfyui:8188}
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-deepseek-r1:14b}
+      - LM_STUDIO_URL=${LM_STUDIO_URL:-http://lmstudio:1234/v1}
+      - LM_STUDIO_MODEL=${LM_STUDIO_MODEL:-llama-3.3-8b-instruct}
+      - REDIS_URL=redis://redis:6379
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - STORAGE_ENDPOINT=${STORAGE_ENDPOINT:-}
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-}
+      - STORAGE_PUBLIC_URL=${STORAGE_PUBLIC_URL:-}
+      - STORAGE_BEARER_TOKEN=${STORAGE_BEARER_TOKEN:-}
+      - SQL_HOST=${SQL_HOST:-postgres}
+      - SQL_USER=${SQL_USER:-omniframe}
+      - SQL_PASSWORD=${SQL_PASSWORD:-changeme}
+      - SQL_DB_NAME=${SQL_DB_NAME:-omniframe_studio}
+    depends_on:
+      - redis
+      - postgres
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SQL_USER:-omniframe}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD:-changeme}
+      POSTGRES_DB: ${SQL_DB_NAME:-omniframe_studio}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  # Spuštění: docker compose --profile ollama up --build
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama", "gpu"]
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  # Spuštění: docker compose --profile gpu up --build
+  comfyui:
+    image: yanwk/comfyui-boot:cu124-slim
+    profiles: ["gpu"]
+    restart: unless-stopped
+    ports:
+      - "8188:8188"
+    volumes:
+      - ./models:/root/ComfyUI/models
+      - ./workflows:/root/ComfyUI/workflows
+      - comfy_output:/root/ComfyUI/output
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  lmstudio:
+    image: vllm/vllm-openai:latest
+    profiles: ["gpu"]
+    restart: unless-stopped
+    ports:
+      - "1234:1234"
+    command: --model Qwen/Qwen2.5-Coder-7B-Instruct --port 1234
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  redis_data:
+  pg_data:
+  ollama_data:
+  comfy_output:

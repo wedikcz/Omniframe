@@ -1,0 +1,94 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "wan2.2_i2v_14b_fp8.safetensors"
+    },
+    "_meta": { "title": "Load Wan 2.2 14B" }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "lora_name": "cinema_motion_v2.safetensors",
+      "strength_model": 0.75,
+      "strength_clip": 0.75,
+      "model": ["1", 0],
+      "clip": ["1", 1]
+    },
+    "_meta": { "title": "Motion LoRA" }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "Rain-slicked Kyoto backstreet at night with warm lantern reflections",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "Positive Prompt" }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "flicker, jitter, watermark, deformed anatomy",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "Negative Prompt" }
+  },
+  "5": {
+    "class_type": "CameraCtrlMotion",
+    "inputs": {
+      "preset": "dolly_zoom",
+      "pan": 0,
+      "tilt": 0,
+      "zoom": 7,
+      "roll": 0,
+      "speed": 1.0,
+      "intensity": 0.75,
+      "model": ["2", 0]
+    },
+    "_meta": { "title": "CameraCtrl Vector" }
+  },
+  "6": {
+    "class_type": "EmptyHunyuanLatentVideo",
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "length": 81,
+      "batch_size": 1
+    },
+    "_meta": { "title": "Video Latent Grid" }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 881204,
+      "steps": 30,
+      "cfg": 6.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": ["5", 0],
+      "positive": ["3", 0],
+      "negative": ["4", 0],
+      "latent_image": ["6", 0]
+    },
+    "_meta": { "title": "KSampler Video" }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["7", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": { "title": "Video VAE Decode" }
+  },
+  "9": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "format": "video/h264-mp4",
+      "filename_prefix": "omniframe_wan22",
+      "images": ["8", 0]
+    },
+    "_meta": { "title": "Encode MP4" }
+  }
+}

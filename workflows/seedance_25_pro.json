@@ -1,0 +1,127 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "seedance_2.5_pro_fp8.safetensors"
+    },
+    "_meta": { "title": "Načíst OWN-Seedance 2.5 PRO" }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "Classic dark metallic coupe driving along misty coastal highway at dusk",
+      "clip": ["1", 1]
+    },
+    "_meta": { "title": "Pozitivní prompt" }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, jitter, watermark, warped geometry, flickering",
+      "clip": ["1", 1]
+    },
+    "_meta": { "title": "Negativní prompt" }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "start_keyframe.png",
+      "strength": 0.92
+    },
+    "_meta": { "title": "Start snímek (Keyframe A)" }
+  },
+  "5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "end_keyframe.png",
+      "strength": 0.85
+    },
+    "_meta": { "title": "End snímek (Keyframe B)" }
+  },
+  "6": {
+    "class_type": "SeedanceReferenceAdapter",
+    "inputs": {
+      "model": ["1", 0],
+      "reference_image": "character_ref.png",
+      "reference_strength": 0.78,
+      "character_consistency": 0.88,
+      "style_lock": true
+    },
+    "_meta": { "title": "Reference postavy & stylu" }
+  },
+  "7": {
+    "class_type": "CameraCtrlMotion",
+    "inputs": {
+      "preset": "dolly_zoom",
+      "pan": 2,
+      "tilt": 0,
+      "zoom": 7,
+      "roll": 0,
+      "speed": 1.0,
+      "intensity": 0.74,
+      "motion_brush_enabled": false,
+      "model": ["6", 0]
+    },
+    "_meta": { "title": "Director Camera Rig & Motion Brush" }
+  },
+  "8": {
+    "class_type": "SeedanceMultiShotLatent",
+    "inputs": {
+      "width": 1920,
+      "height": 1080,
+      "length": 144,
+      "shot_count": 2,
+      "batch_size": 1,
+      "start_frame": ["4", 0],
+      "end_frame": ["5", 0]
+    },
+    "_meta": { "title": "Seedance 2.5 PRO Multi-Shot Latent" }
+  },
+  "9": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 402918,
+      "steps": 32,
+      "cfg": 5.5,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["7", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["8", 0]
+    },
+    "_meta": { "title": "KSampler Cinema PRO" }
+  },
+  "10": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["9", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": { "title": "VAE Decode" }
+  },
+  "11": {
+    "class_type": "SeedanceNativeAudioSync",
+    "inputs": {
+      "enabled": true,
+      "audio_style": "cinematic_foley",
+      "beat_sync": true,
+      "dialogue_lipsync": false,
+      "duration_sec": 6,
+      "video_frames": ["10", 0]
+    },
+    "_meta": { "title": "Nativní Audio Sync & Foley" }
+  },
+  "12": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "format": "video/h264-mp4",
+      "filename_prefix": "omniframe_seedance_25_pro",
+      "images": ["10", 0],
+      "audio": ["11", 0]
+    },
+    "_meta": { "title": "Export MP4 + Synchronizované audio" }
+  }
+}

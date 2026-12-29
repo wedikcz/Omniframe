@@ -1,0 +1,36 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "input_render.png"
+    },
+    "_meta": { "title": "Load Source Image" }
+  },
+  "2": {
+    "class_type": "SUPIR_Upscale",
+    "inputs": {
+      "model_name": "SUPIR-v0F_fp16.safetensors",
+      "scale_by": 2,
+      "restoration_strength": 0.72,
+      "steps": 24,
+      "image": ["1", 0]
+    },
+    "_meta": { "title": "SUPIR 4K Enhancer" }
+  },
+  "3": {
+    "class_type": "CodeFormerRestore",
+    "inputs": {
+      "fidelity_weight": 0.75,
+      "image": ["2", 0]
+    },
+    "_meta": { "title": "CodeFormer Face Restore" }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "omniframe_4k",
+      "images": ["3", 0]
+    },
+    "_meta": { "title": "Save 4K Output" }
+  }
+}
